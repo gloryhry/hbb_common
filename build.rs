@@ -1,5 +1,21 @@
 use std::{fs, path::Path};
 
+const PRESERVING_KEYS_SETTER: &str = r#"    /// Replaces the options while keeping each preserved key's stored value or absence.
+    pub fn set_options_preserving_keys(
+        mut options: HashMap<String, String>,
+        preserved_keys: &[&str],
+    ) {
+        Self::purify_options(&mut options);
+        let mut current = CONFIG2.write().unwrap();
+        current.preserve_keys(&mut options, preserved_keys);
+        if current.options != options {
+            current.options = options;
+            current.store();
+        }
+    }
+
+"#;
+
 fn replace_once(source: &mut String, from: &str, to: &str, label: &str) {
     if source.contains(to) {
         return;
@@ -102,9 +118,16 @@ fn apply_locked_server_policy() {
         "force rendezvous server",
     );
 
+    let preserving_keys_setter = if source.contains("    pub fn set_options_preserving_keys(") {
+        PRESERVING_KEYS_SETTER
+    } else {
+        ""
+    };
+
     replace_once(
         &mut source,
-        r#"    pub fn get_options() -> HashMap<String, String> {
+        &[
+            r#"    pub fn get_options() -> HashMap<String, String> {
         let mut res = DEFAULT_SETTINGS.read().unwrap().clone();
         res.extend(CONFIG2.read().unwrap().options.clone());
         res.extend(OVERWRITE_SETTINGS.read().unwrap().clone());
@@ -126,21 +149,9 @@ fn apply_locked_server_policy() {
         config.store();
     }
 
-    /// Replaces the options while keeping each preserved key's stored value or absence.
-    pub fn set_options_preserving_keys(
-        mut options: HashMap<String, String>,
-        preserved_keys: &[&str],
-    ) {
-        Self::purify_options(&mut options);
-        let mut current = CONFIG2.write().unwrap();
-        current.preserve_keys(&mut options, preserved_keys);
-        if current.options != options {
-            current.options = options;
-            current.store();
-        }
-    }
-
-    pub fn get_option(k: &str) -> String {
+"#,
+            preserving_keys_setter,
+            r#"    pub fn get_option(k: &str) -> String {
         get_or(
             &OVERWRITE_SETTINGS,
             &CONFIG2.read().unwrap().options,
@@ -173,7 +184,10 @@ fn apply_locked_server_policy() {
             config.store();
         }
     }"#,
-        r#"    fn get_locked_server_option(k: &str) -> Option<String> {
+        ]
+        .concat(),
+        &[
+            r#"    fn get_locked_server_option(k: &str) -> Option<String> {
         let server = || {
             RENDEZVOUS_SERVERS
                 .first()
@@ -231,21 +245,9 @@ fn apply_locked_server_policy() {
         config.store();
     }
 
-    /// Replaces the options while keeping each preserved key's stored value or absence.
-    pub fn set_options_preserving_keys(
-        mut options: HashMap<String, String>,
-        preserved_keys: &[&str],
-    ) {
-        Self::purify_options(&mut options);
-        let mut current = CONFIG2.write().unwrap();
-        current.preserve_keys(&mut options, preserved_keys);
-        if current.options != options {
-            current.options = options;
-            current.store();
-        }
-    }
-
-    pub fn get_option(k: &str) -> String {
+"#,
+            preserving_keys_setter,
+            r#"    pub fn get_option(k: &str) -> String {
         if let Some(value) = Self::get_locked_server_option(k) {
             return value;
         }
@@ -288,6 +290,8 @@ fn apply_locked_server_policy() {
             config.store();
         }
     }"#,
+        ]
+        .concat(),
         "lock server and key options",
     );
 
