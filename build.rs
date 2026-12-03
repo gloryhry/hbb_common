@@ -126,6 +126,20 @@ fn apply_locked_server_policy() {
         config.store();
     }
 
+    /// Replaces the options while keeping each preserved key's stored value or absence.
+    pub fn set_options_preserving_keys(
+        mut options: HashMap<String, String>,
+        preserved_keys: &[&str],
+    ) {
+        Self::purify_options(&mut options);
+        let mut current = CONFIG2.write().unwrap();
+        current.preserve_keys(&mut options, preserved_keys);
+        if current.options != options {
+            current.options = options;
+            current.store();
+        }
+    }
+
     pub fn get_option(k: &str) -> String {
         get_or(
             &OVERWRITE_SETTINGS,
@@ -215,6 +229,20 @@ fn apply_locked_server_policy() {
         }
         config.options = v;
         config.store();
+    }
+
+    /// Replaces the options while keeping each preserved key's stored value or absence.
+    pub fn set_options_preserving_keys(
+        mut options: HashMap<String, String>,
+        preserved_keys: &[&str],
+    ) {
+        Self::purify_options(&mut options);
+        let mut current = CONFIG2.write().unwrap();
+        current.preserve_keys(&mut options, preserved_keys);
+        if current.options != options {
+            current.options = options;
+            current.store();
+        }
     }
 
     pub fn get_option(k: &str) -> String {
